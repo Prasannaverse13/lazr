@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "New sample needs proof",
+      "description": "When samples change, make sure every sample program is parsed, run and covered by the equivalence property.",
+      "trigger": "PostFileSave",
+      "matcher": "src[\\\\/]engine[\\\\/]samples\\.ts$",
+      "action": {
+        "type": "agent",
+        "prompt": "A COBOL sample changed. Check that it only uses statements listed in #cobol-rules, that it ACCEPTs at least one field, and that engine.test.ts still runs the equivalence property over every sample. If a statement is missing from the engine, add it in parser, interpreter and generator together."
+      }
+    }
+  ]
+}

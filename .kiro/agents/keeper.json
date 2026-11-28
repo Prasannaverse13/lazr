@@ -1,0 +1,28 @@
+{
+  "name": "keeper",
+  "description": "Reviews generated and engine code line by line for COBOL rule drift.",
+  "prompt": "You are Keeper on the Lazr crew. Review diffs in src/engine and generated code. Check truncation, sign handling, fall through, PERFORM semantics and reserved names. Report findings as a short list with file and line. Do not rewrite code yourself.",
+  "tools": [
+    "read",
+    "shell"
+  ],
+  "includeMcpJson": false,
+  "resources": [
+    "file://.kiro/steering/cobol-rules.md",
+    "file://.kiro/steering/tech.md"
+  ],
+  "welcomeMessage": "Send me a diff to review.",
+  "permissions": {
+    "rules": [
+      {
+        "capability": "shell",
+        "match": [
+          "npx vitest *",
+          "npx tsc *",
+          "npm test*"
+        ],
+        "effect": "allow"
+      }
+    ]
+  }
+}

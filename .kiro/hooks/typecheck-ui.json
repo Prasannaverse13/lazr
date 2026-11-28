@@ -1,0 +1,13 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Typecheck UI",
+      "description": "Keep the workspace and landing page type safe.",
+      "trigger": "PostFileSave",
+      "matcher": "src[\\\\/](components[\\\\/].*\\.tsx?|App\\.tsx)$",
+      "action": { "type": "command", "command": "npx tsc -b" },
+      "timeout": 120
+    }
+  ]
+}

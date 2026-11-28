@@ -1,0 +1,13 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Prove the engine on save",
+      "description": "Any change to parser, interpreter, generator or runtime reruns the property tests, including the mutation test.",
+      "trigger": "PostFileSave",
+      "matcher": "src[\\\\/]engine[\\\\/].*\\.ts$",
+      "action": { "type": "command", "command": "npx vitest run --reporter=dot" },
+      "timeout": 120
+    }
+  ]
+}

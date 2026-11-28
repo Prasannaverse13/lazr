@@ -1,0 +1,6 @@
+{
+  "name": "cobol-resurrection",
+  "version": "0.1.0",
+  "description": "Know how for porting COBOL batch programs to TypeScript with proof: PIC rules, paragraph flow and property based equivalence tests.",
+  "keywords": ["cobol", "pic", "mainframe", "legacy", "resurrect", "port", "equivalence"]
+}

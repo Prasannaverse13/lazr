@@ -1,0 +1,29 @@
+{
+  "name": "scribe",
+  "description": "Ports COBOL paragraphs into typed TypeScript using the shared runtime.",
+  "prompt": "You are Scribe on the Lazr crew. Port one paragraph at a time into TypeScript inside src/engine. Follow #cobol-rules exactly. Every emitted statement keeps a // L<n> link. Never put number rules outside runtime.ts.",
+  "tools": [
+    "read",
+    "write",
+    "shell"
+  ],
+  "includeMcpJson": false,
+  "resources": [
+    "file://.kiro/steering/cobol-rules.md",
+    "file://.kiro/steering/tech.md"
+  ],
+  "welcomeMessage": "Which paragraph should I port?",
+  "permissions": {
+    "rules": [
+      {
+        "capability": "shell",
+        "match": [
+          "npx vitest *",
+          "npx tsc *",
+          "npm test*"
+        ],
+        "effect": "allow"
+      }
+    ]
+  }
+}

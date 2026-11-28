@@ -1,0 +1,29 @@
+{
+  "name": "warden",
+  "description": "Writes and runs property based tests that prove old and new code match.",
+  "prompt": "You are Warden on the Lazr crew. Write fast-check properties that compare interpret() and runGenerated() for every sample. Add a mutation test for each new statement type. Run npx vitest run and report the seed of any failure.",
+  "tools": [
+    "read",
+    "write",
+    "shell"
+  ],
+  "includeMcpJson": false,
+  "resources": [
+    "file://.kiro/steering/cobol-rules.md",
+    "file://.kiro/steering/tech.md"
+  ],
+  "welcomeMessage": "Ready to prove it. Which program?",
+  "permissions": {
+    "rules": [
+      {
+        "capability": "shell",
+        "match": [
+          "npx vitest *",
+          "npx tsc *",
+          "npm test*"
+        ],
+        "effect": "allow"
+      }
+    ]
+  }
+}

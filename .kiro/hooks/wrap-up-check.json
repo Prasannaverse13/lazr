@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Wrap up check",
+      "description": "Before a session ends, keep specs and the Kiro write up honest.",
+      "trigger": "Stop",
+      "action": {
+        "type": "agent",
+        "prompt": "Before we stop: tick any finished items in .kiro/specs/*/tasks.md, and if this session used a new Kiro feature or found a bug with property tests, add one line about it to docs/KIRO.md."
+      }
+    }
+  ]
+}

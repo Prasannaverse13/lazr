@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Guard the shared runtime",
+      "description": "Runtime edits change both sides of the proof, so pause and confirm.",
+      "trigger": "PreToolUse",
+      "matcher": "write",
+      "action": {
+        "type": "agent",
+        "prompt": "If this write touches src/engine/runtime.ts, explain which COBOL rule changes and confirm both interpreter and generator still use the same helper. Otherwise continue."
+      }
+    }
+  ]
+}
