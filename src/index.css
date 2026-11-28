@@ -1448,11 +1448,11 @@ h2 {
   font-size: 13px;
   line-height: 1.5;
 }
-.empty {
+.view-empty {
   padding: 60px 28px;
   color: var(--ink2);
 }
-.empty a {
+.view-empty a {
   text-decoration: underline;
 }
 .pad {
@@ -2812,4 +2812,121 @@ h2 {
   .msg {
     animation: none !important;
   }
+}
+
+.idle-pc {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+}
+.idle-tabs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.idle-src {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.idle-src .code {
+  font-size: 11.5px;
+  line-height: 18px;
+}
+.idle-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+.pc-head .muted {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* sign out */
+.rost-out {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
+  border-radius: 8px;
+  background: none;
+  color: var(--ink2);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.rost-out:hover {
+  background: var(--soft);
+  color: var(--ink);
+}
+.rost-out.ask {
+  display: grid;
+  gap: 8px;
+  cursor: default;
+}
+.rost-out.ask span {
+  display: flex;
+  gap: 8px;
+}
+.rost-out.ask button {
+  flex: 1;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  font-size: 12px;
+  cursor: pointer;
+}
+.out-yes {
+  background: #f87171;
+  color: #1a0b0b;
+}
+.out-no {
+  background: var(--soft);
+  color: var(--ink);
+}
+
+/* chief briefing and assignments */
+.brief-card,
+.assign-card {
+  display: grid;
+  gap: 10px;
+}
+.brief-paras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.brief-paras .chip em {
+  margin-left: 4px;
+  font-style: normal;
+  color: var(--mute);
+}
+.brief-risks {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  color: var(--ink2);
+  font-size: 13px;
+}
+.assign-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--ink2);
+}
+.assign-row b {
+  color: var(--ink);
+}
+.brief-card,
+.assign-card {
+  padding: 12px 14px;
 }

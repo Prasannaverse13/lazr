@@ -8,11 +8,13 @@ import type { Milestone, Step } from '../engine/plan'
 import type { Program } from '../engine/cobol'
 import runtimeSrc from '../engine/runtime.ts?raw'
 import { Avatar, type Mood } from './Avatar'
+import { analyze, answer, assignments, type Assignment, type Brief } from './chief'
 import { useCrypt, type ProgramEntry } from './store'
 
 /* ---------- the crew ---------- */
 
 const BOTS = [
+  { id: 'chief', name: 'Chief', title: 'Crew manager', color: '#FACC15', about: 'Takes your file first. Reads it and writes a briefing in the crew chat. Then hands out the work. Message any bot if you want something specific.' },
   { id: 'digger', name: 'Digger', title: 'Code archaeologist', color: '#F97316', about: 'Reads old COBOL line by line and maps every field, size and paragraph before anyone writes code.' },
   { id: 'scribe', name: 'Scribes', title: 'TypeScript writers', color: '#8B5CF6', about: 'Port paragraphs to typed TypeScript in parallel. Every line keeps a link to the COBOL line it came from.' },
   { id: 'keeper', name: 'Keeper', title: 'Reviewer', color: '#EC4899', about: 'Checks every new line the moment it lands, looking for drift in number rules and flow.' },
@@ -26,8 +28,8 @@ const BOT = Object.fromEntries(BOTS.map((b) => [b.id, b])) as Record<BotId, (typ
 /* ---------- chat log ---------- */
 
 type Entry =
-  | { kind: 'user'; id: number; at: number; text: string }
-  | { kind: 'bot'; id: number; at: number; bot: BotId; text: string; card?: 'picker' | 'help' | 'error'; error?: string }
+  | { kind: 'user'; id: number; at: number; text: string; to?: 'crew' | BotId }
+  | { kind: 'bot'; id: number; at: number; bot: BotId; text: string; card?: 'picker' | 'help' | 'error' | 'brief' | 'assign'; error?: string; brief?: Brief; assign?: Assignment[]; private?: boolean }
   | { kind: 'job'; id: number; at: number; programId: string; key: number }
 
 type NewEntry = Entry extends infer E ? (E extends Entry ? Omit<E, 'id' | 'at'> : never) : never
@@ -50,10 +52,15 @@ function download(name: string, text: string) {
 let nextId = 1
 
 export function CrewApp() {
-  const { programs, add, mark } = useCrypt()
+  const { programs, add, mark, wipe } = useCrypt()
+  const [leaving, setLeaving] = useState(false)
+  const signOut = () => {
+    wipe()
+    window.location.hash = '#/'
+  }
   const [log, setLog] = useState<Entry[]>(() => [
-    { kind: 'bot', id: nextId++, at: Date.now(), bot: 'seer', text: 'Hi, we are the Lazr crew. Give us a COBOL program and we will bring it back as TypeScript, then prove nothing changed.' },
-    { kind: 'bot', id: nextId++, at: Date.now(), bot: 'digger', text: 'Pick one from the crypt, or drop a .cbl file anywhere in this chat.', card: 'picker' },
+    { kind: 'bot', id: nextId++, at: Date.now(), bot: 'chief', text: 'Hi, I am Chief. I run the Lazr crew. Give me a COBOL program. I will read it first and brief the crew here. Then they bring it back as TypeScript and prove nothing changed.' },
+    { kind: 'bot', id: nextId++, at: Date.now(), bot: 'chief', text: 'Pick one from the crypt, or drop a .cbl file anywhere in this chat. Want something specific? Open a bot and message it.', card: 'picker' },
   ])
   const [job, setJob] = useState<{ programId: string; key: number } | null>(null)
   const [t, setT] = useState(0)
@@ -65,6 +72,15 @@ export function CrewApp() {
   const [drag, setDrag] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const feedRef = useRef<HTMLDivElement>(null)
+  const [thinking, setThinking] = useState(false)
+  const timers = useRef<number[]>([])
+  const later = useCallback((fn: () => void, ms: number) => {
+    timers.current.push(window.setTimeout(fn, ms))
+  }, [])
+  useEffect(() => {
+    const list = timers.current
+    return () => list.forEach((id) => window.clearTimeout(id))
+  }, [])
 
   const program = programs.find((p) => p.id === job?.programId)
   const built = useMemo(() => (program ? compile(program.source) : null), [program?.source]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -91,31 +107,71 @@ export function CrewApp() {
     [push],
   )
 
+  /* Chief reads the file first, briefs the group chat, hands out the work, then the crew starts */
+  const intake = useCallback(
+    (p: ProgramEntry) => {
+      setChat('crew')
+      setThinking(true)
+      push({ kind: 'bot', bot: 'chief', text: `Got ${p.file}. Reading it now.` })
+      later(() => {
+        const b = compile(p.source)
+        setThinking(false)
+        if (!b.ok) {
+          push({ kind: 'bot', bot: 'chief', text: `I could not read ${p.file}, so I did not send it to the crew.`, card: 'error', error: b.error })
+          return
+        }
+        const brief = analyze(p.file, b.c)
+        push({ kind: 'bot', bot: 'chief', text: `Here is my briefing for the crew on ${p.file}.`, card: 'brief', brief })
+        later(() => {
+          push({ kind: 'bot', bot: 'chief', text: 'Work is handed out. Message any of us if you need something specific.', card: 'assign', assign: assignments(brief) })
+          later(() => start(p), 700)
+        }, 900)
+      }, 900)
+    },
+    [push, later, start],
+  )
+
   const addFile = useCallback(
     async (f: File | undefined) => {
       if (!f) return
       const src = await f.text()
       const id = add(f.name, src)
-      push({ kind: 'user', text: `Uploaded ${f.name}` })
-      start({ id, file: f.name, title: f.name, era: '', source: src, builtIn: false, status: 'new' })
+      push({ kind: 'user', text: `Uploaded ${f.name}`, to: 'crew' })
+      intake({ id, file: f.name, title: f.name, era: '', source: src, builtIn: false, status: 'new' })
     },
-    [add, push, start],
+    [add, push, intake],
   )
 
+  const MENTION = /^\W*(chief|digger|scribes?|keeper|seer|warden)\b[\s,:-]*/i
   const send = (raw: string) => {
     const text = raw.trim()
     if (!text) return
-    push({ kind: 'user', text })
+    const target: 'crew' | BotId = chat
+    push({ kind: 'user', text, to: target })
     setDraft('')
     const q = text.toLowerCase()
-    const hit = programs.find((p) => q.includes(p.id) || q.includes(p.file.toLowerCase()) || q.includes(p.title.toLowerCase()))
-    if (hit) return start(hit)
-    if (/(ship|file|download)/.test(q)) {
-      if (verdict?.passed) return push({ kind: 'bot', bot: 'warden', text: 'The files are in my last message. Download them and drop them into one folder of your repo.' })
-      return push({ kind: 'bot', bot: 'warden', text: 'Nothing to ship yet. Raise a program first and I will prove it.' })
+    let who: BotId | null = target === 'crew' ? null : target
+    let body = text
+    if (target === 'crew') {
+      const m = MENTION.exec(text)
+      if (m) {
+        who = m[1].toLowerCase().replace(/s$/, '') as BotId
+        body = text.slice(m[0].length) || text
+      }
     }
-    if (/(again|replay|restart)/.test(q) && program) return start(program)
-    push({ kind: 'bot', bot: 'seer', text: 'Tell me which program to raise. You can say a name, pick one below, or drop a .cbl file.', card: 'picker' })
+    const hit = programs.find((p) => q.includes(p.id) || q.includes(p.file.toLowerCase()) || q.includes(p.title.toLowerCase()))
+    if (hit && (who === null || who === 'chief')) return intake(hit)
+    if (who === null) {
+      if (/(ship|file|download)/.test(q)) {
+        if (verdict?.passed) return push({ kind: 'bot', bot: 'warden', text: 'The files are in my last message. Download them and drop them into one folder of your repo.' })
+        return push({ kind: 'bot', bot: 'warden', text: 'Nothing to ship yet. Give Chief a program and I will prove it.' })
+      }
+      if (/(again|replay|restart)/.test(q) && program) return start(program)
+      return push({ kind: 'bot', bot: 'chief', text: 'Tell me which program to raise. You can say a name, pick one below, or drop a .cbl file. To ask a bot something, start with its name like Digger what are the fields.', card: 'picker' })
+    }
+    const bot = who
+    const reply = answer(bot, body, { file: program?.file, built: built?.ok ? built.c : null, verdict, running })
+    later(() => push({ kind: 'bot', bot, text: reply, private: target !== 'crew' }), 500)
   }
 
   // Esc leaves full screen
@@ -134,6 +190,7 @@ export function CrewApp() {
 
   /* moods and previews for the roster */
   const moodOf = (bot: BotId): Mood => {
+    if (bot === 'chief') return thinking ? 'thinking' : verdict ? 'done' : running ? 'working' : 'idle'
     if (!plan) return 'idle'
     if (verdict) return 'done'
     const ids = plan.agents.filter((a) => botOf(a.id) === bot).map((a) => a.id)
@@ -158,7 +215,7 @@ export function CrewApp() {
   const crewMood: Mood = running ? 'working' : verdict ? 'done' : 'idle'
 
   return (
-    <div className={`crew-app ${showPc && program ? 'with-pc' : ''}`}>
+    <div className={`crew-app ${showPc ? 'with-pc' : ''}`}>
       {/* roster */}
       <aside className="roster">
         <a href="#/" className="brand">
@@ -172,7 +229,7 @@ export function CrewApp() {
           </span>
           <span className="rost-text">
             <b>The crew</b>
-            <small>{running ? `Raising ${program?.file}` : verdict ? `${program?.file} ${verdict.passed ? 'proven' : 'mismatch'}` : 'Group chat, 5 bots'}</small>
+            <small>{running ? `Raising ${program?.file}` : verdict ? `${program?.file} ${verdict.passed ? 'proven' : 'mismatch'}` : 'Group chat, 6 bots'}</small>
           </span>
         </button>
         <p className="rost-head">Bots</p>
@@ -194,11 +251,28 @@ export function CrewApp() {
         <div className="rost-foot">
           <p className="rost-head">Crypt</p>
           {programs.map((p) => (
-            <button key={p.id} className="rost-prog" onClick={() => start(p)} title={`Raise ${p.file}`}>
+            <button key={p.id} className="rost-prog" onClick={() => intake(p)} title={`Raise ${p.file}`}>
               <span className={`dot dot-${p.status}`} />
               <span className="mono">{p.file}</span>
             </button>
           ))}
+          {leaving ? (
+            <div className="rost-out ask" role="alertdialog" aria-label="Confirm sign out">
+              <small>Clear your saved runs and files in this browser?</small>
+              <span>
+                <button className="out-yes" onClick={signOut}>
+                  Yes, sign out
+                </button>
+                <button className="out-no" onClick={() => setLeaving(false)}>
+                  Stay
+                </button>
+              </span>
+            </div>
+          ) : (
+            <button className="rost-out" onClick={() => setLeaving(true)} title="Clears what this browser saved and returns to the home page">
+              Sign out
+            </button>
+          )}
         </div>
       </aside>
 
@@ -226,7 +300,7 @@ export function CrewApp() {
               </span>
               <div>
                 <b>The crew</b>
-                <small>Digger, Scribes, Keeper, Seer and Warden</small>
+                <small>Chief, Digger, Scribes, Keeper, Seer and Warden</small>
               </div>
             </>
           ) : (
@@ -238,7 +312,7 @@ export function CrewApp() {
               </div>
             </>
           )}
-          {program && (
+          {(
             <button className={`pc-toggle ${running ? 'live' : ''}`} onClick={() => setShowPc((x) => !x)} aria-pressed={showPc}>
               <span className="pc-icon" />
               Computer
@@ -255,12 +329,14 @@ export function CrewApp() {
             </div>
           )}
           {log.map((e) => {
-            if (e.kind === 'user') return chat === 'crew' ? <UserMsg key={e.id} text={e.text} when={wall(e.at)} /> : null
+            if (e.kind === 'user') return (e.to ?? 'crew') === chat ? <UserMsg key={e.id} text={e.text} when={wall(e.at)} /> : null
             if (e.kind === 'bot') {
-              if (chat !== 'crew' && chat !== e.bot) return null
+              if (e.private ? chat !== e.bot : chat !== 'crew' && chat !== e.bot) return null
               return (
                 <BotMsg key={e.id} bot={e.bot} name={BOT[e.bot].name} when={wall(e.at)} mood={e.card === 'error' ? 'waiting' : 'idle'} text={e.text}>
-                  {e.card === 'picker' && <Picker programs={programs} onPick={(p) => (push({ kind: 'user', text: `Raise ${p.file}` }), start(p))} onUpload={() => fileRef.current?.click()} />}
+                  {e.card === 'picker' && <Picker programs={programs} onPick={(p) => (push({ kind: 'user', text: `Raise ${p.file}`, to: 'crew' }), intake(p))} onUpload={() => fileRef.current?.click()} />}
+                  {e.card === 'brief' && e.brief && <BriefCard b={e.brief} />}
+                  {e.card === 'assign' && e.assign && <AssignCard list={e.assign} />}
                   {e.card === 'error' && <div className="card err-card">{e.error}</div>}
                 </BotMsg>
               )
@@ -295,7 +371,7 @@ export function CrewApp() {
           <button type="button" className="attach" onClick={() => fileRef.current?.click()} aria-label="Attach a COBOL file">
             +
           </button>
-          <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={chat === 'crew' ? 'Ask the crew to raise a program, or drop a .cbl file' : `Message ${BOT[chat].name}`} aria-label="Message" />
+          <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={chat === 'crew' ? 'Ask Chief to raise a program, or drop a .cbl file' : `Message ${BOT[chat].name}`} aria-label="Message" />
           <button className="btn dark small" type="submit" disabled={!draft.trim()}>
             Send
           </button>
@@ -303,6 +379,9 @@ export function CrewApp() {
         </form>
         {drag && <div className="drop-veil">Drop the .cbl file to hand it to the crew</div>}
       </main>
+
+      {/* the crew's computer: idle preview before any job */}
+      {!(program && built?.ok) && showPc && <IdleComputer programs={programs} onRaise={(p) => (push({ kind: 'user', text: `Raise ${p.file}`, to: 'crew' }), intake(p))} onHide={() => setShowPc(false)} />}
 
       {/* the crew's computer */}
       {program && built?.ok && (
@@ -337,6 +416,66 @@ export function CrewApp() {
   )
 }
 
+/* ---------- idle computer ---------- */
+
+function IdleComputer({ programs, onRaise, onHide }: { programs: ProgramEntry[]; onRaise: (p: ProgramEntry) => void; onHide: () => void }) {
+  const [sel, setSel] = useState(0)
+  const p = programs[Math.min(sel, programs.length - 1)]
+  const b = compile(p.source)
+  const lines = p.source.replace(/\r/g, '').split('\n')
+  const indent = Math.min(...lines.filter((l) => l.trim()).map((l) => l.length - l.trimStart().length))
+  return (
+    <section className="computer">
+      <header className="pc-head">
+        <span className="pc-icon" />
+        <b>Crew computer</b>
+        <span className="muted">Idle. Pick a program to raise.</span>
+        <button className="link" onClick={onHide}>
+          Hide
+        </button>
+      </header>
+      <div className="idle-pc">
+        <div className="idle-tabs" role="tablist">
+          {programs.map((x, i) => (
+            <button key={x.id} role="tab" aria-selected={i === sel} className={`ptab ${i === sel ? 'on' : ''}`} onClick={() => setSel(i)}>
+              {x.file}
+            </button>
+          ))}
+        </div>
+        <section className="panel idle-src">
+          <header>
+            <span className="tag old">COBOL</span>
+            <span className="pname">{p.title}</span>
+            <span className="pname muted">{p.era}</span>
+          </header>
+          <div className="scroll">
+            <pre className="code">
+              {lines.map((l, i) => (
+                <div key={i} className="ln read">
+                  <span className="gut">{i + 1}</span>
+                  <span className="txt">{l.slice(Math.min(indent, l.length - l.trimStart().length))}</span>
+                </div>
+              ))}
+            </pre>
+          </div>
+        </section>
+        <div className="idle-foot">
+          {b.ok ? (
+            <span className="muted">
+              {b.c.plan.agents.length} agents will work on it. About {Math.round(b.c.plan.total / 1000)} seconds.
+            </span>
+          ) : (
+            <span className="warn">{b.error}</span>
+          )}
+          <button className="btn dark" disabled={!b.ok} onClick={() => onRaise(p)}>
+            Raise {p.file}
+          </button>
+        </div>
+      </div>
+    </section>
+  )
+}
+
 /* ---------- messages ---------- */
 
 function UserMsg({ text, when }: { text: string; when: string }) {
@@ -360,6 +499,68 @@ function BotMsg({ bot, name, when, text, mood = 'idle', children }: { bot: BotId
         <p>{text}</p>
         {children}
       </div>
+    </div>
+  )
+}
+
+function BriefCard({ b }: { b: Brief }) {
+  return (
+    <div className="card brief-card">
+      <div className="proof-stats">
+        <div>
+          <small>Lines</small>
+          <b>{b.lines}</b>
+        </div>
+        <div>
+          <small>Fields</small>
+          <b>{b.fields}</b>
+        </div>
+        <div>
+          <small>Paragraphs</small>
+          <b>{b.paragraphs.length}</b>
+        </div>
+        <div>
+          <small>Inputs</small>
+          <b>{b.inputs.length}</b>
+        </div>
+      </div>
+      <div className="brief-paras">
+        {b.paragraphs.map((p) => (
+          <span key={p.name} className="chip mono" title={`Line ${p.line}`}>
+            {p.name} <em>{p.stmts}</em>
+          </span>
+        ))}
+      </div>
+      <div className="brief-paras">
+        {b.features.map((f) => (
+          <span key={f} className="pill pill-new">
+            {f}
+          </span>
+        ))}
+      </div>
+      <ul className="brief-risks">
+        {b.risks.map((r) => (
+          <li key={r}>{r}</li>
+        ))}
+      </ul>
+      <small className="muted">
+        {b.agents} agents will work on it. About {b.seconds} seconds.
+      </small>
+    </div>
+  )
+}
+
+function AssignCard({ list }: { list: Assignment[] }) {
+  return (
+    <div className="card assign-card">
+      {list.map((a) => (
+        <div className="assign-row" key={a.bot}>
+          <Avatar color={BOT[a.bot as BotId].color} role={a.bot} size={24} />
+          <span>
+            <b>{BOT[a.bot as BotId].name}</b> {a.task}
+          </span>
+        </div>
+      ))}
     </div>
   )
 }

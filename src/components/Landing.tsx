@@ -12,8 +12,8 @@ const CREW = [
 export function Logo({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden>
-      <rect width="32" height="32" rx="9" fill="#111" />
-      <path d="M10 8 V22 H22" stroke="#fff" strokeWidth="3.2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <rect width="32" height="32" rx="9" fill="#F4E7B5" />
+      <path d="M10 8 V22 H22" stroke="#15122B" strokeWidth="3.2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
       <circle cx="22" cy="10" r="3" fill="#F97316" />
     </svg>
   )

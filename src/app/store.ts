@@ -87,5 +87,15 @@ export function useCrypt() {
     setSaved((s) => ({ ...s, status: { ...s.status, [id]: { ...patch, updated: Date.now() } } }))
   }, [])
 
-  return { programs, add, update, remove, mark }
+  /* sign out: forget everything this browser saved */
+  const wipe = useCallback(() => {
+    try {
+      localStorage.removeItem(KEY)
+    } catch {
+      /* ignore */
+    }
+    setSaved({ custom: [], status: {} })
+  }, [])
+
+  return { programs, add, update, remove, mark, wipe }
 }

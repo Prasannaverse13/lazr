@@ -10,6 +10,7 @@ export function Avatar({ color, mood = 'idle', role, size = 36, title }: { color
       <svg viewBox="0 0 40 40" width={size} height={size} aria-hidden>
         <circle cx="20" cy="21" r="17" fill={color} />
         <circle cx="20" cy="21" r="17" fill="url(#av-shine)" />
+        {role === 'chief' && <path d="M9 11 L11 3 L16 8 L20 2 L24 8 L29 3 L31 11 Z" fill="#fde68a" stroke="#15122b" strokeWidth="1.2" strokeLinejoin="round" />}
         {role === 'digger' && <path d="M8 11 Q20 1 32 11 L32 13 L8 13 Z" fill="#fde68a" stroke="#15122b" strokeWidth="1.2" />}
         {role === 'keeper' && (
           <g fill="none" stroke="#15122b" strokeWidth="1.6">
