@@ -30,6 +30,8 @@ Built for **Kiroween 2026** in the **Resurrection** category. Built with [Kiro](
 
 Lazr has two screens. Both use one dark night theme.
 
+**Chief and the bots.** Upload a file to Chief. He reads it and posts a briefing and assignments in the group chat. Then the crew starts. Open any bot to ask it something specific, for example Digger what are the fields.
+
 **Landing page** (`#/`)
 - A hero headline with five live cursors that move around while the crew "types" it.
 - A real preview of the workspace running a COBOL program.
@@ -48,10 +50,11 @@ Lazr has two screens. Both use one dark night theme.
 
 | Agent | Role | What it does |
 |---|---|---|
+| **Chief** (gold) | Manager | Takes your file first. Reads it and posts a briefing in the crew chat. Then hands out the work. |
 | **Digger** (orange) | Reader | Reads the COBOL line by line and splits it into paragraphs. |
 | **Scribes** (violet) | Writers | Up to four Scribes port paragraphs in parallel. Every TypeScript line ends with `// L<n>`, a link to its COBOL line. |
 | **Keeper** (pink) | Reviewer | Reviews each line after it lands. |
-| **Seer** (sky) | Explainer | Writes plain notes on what each paragraph does. Optional AI mode uses your own Anthropic key. |
+| **Seer** (sky) | Explainer | Writes plain notes on what each paragraph does. With an OpenAI key on the server Seer also writes a plain summary and answers free questions. |
 | **Warden** (green) | Prover | Writes a `fast-check` property test and throws random inputs at both programs. If anything differs you get the smallest failing input. |
 
 ## Architecture
@@ -76,6 +79,7 @@ flowchart TB
     end
 
     subgraph Crew["Agent crew"]
+        Chief
         Digger
         Scribes
         Keeper
@@ -84,7 +88,8 @@ flowchart TB
     end
 
     subgraph Ext["Optional and external"]
-        Anthropic["Anthropic API<br/>Seer AI notes (your own key)"]
+        OpenAI["OpenAI API<br/>called only from /api/seer"]
+        SeerFn["/api/seer<br/>serverless function, key stays on the server"]
         Store["localStorage<br/>saved runs"]
         Vercel["Static hosting<br/>Vercel / Netlify / Pages"]
     end
@@ -112,7 +117,8 @@ flowchart TB
     CrewApp --> Parser
     Plan --> Gen
     Warden --> Equiv
-    Seer -.optional.-> Anthropic
+    Seer -.optional.-> SeerFn
+    SeerFn --> OpenAI
     CrewApp --> Store
     UI --> Vercel
     Kiro -.guides the build of.-> Engine
@@ -141,7 +147,7 @@ sequenceDiagram
 ```
 
 ### Key design choices
-- **No server.** Everything runs in the browser. You can deploy `dist/` to any static host.
+- **No server needed for the core.** Parsing, writing and proving run in the browser. The one small server function (`api/seer.ts`) exists only for the optional Seer AI.
 - **One shared runtime.** The interpreter and the generated code both import `runtime.ts`, so the test checks the translation and not two number libraries.
 - **One clock.** The agent plan is a list of steps on a single timeline. Cursors, scrolling, chat and the scrubber all read from that one clock, so the show is always in sync and you can scrub it.
 - **Cursors from the DOM.** Each cursor is positioned from `.mark` spans in the rendered code, so it always lands on the real line.
@@ -171,8 +177,8 @@ COBOL rules honoured: decimal truncation, high digit truncation, unsigned fields
 | **fast-check** | Property based tests for the PIC runtime and for COBOL versus TypeScript equivalence. |
 | **Vitest** | Runs 17 tests: runtime, parser, payroll, equivalence, mutation, agent plan and golden replay. |
 | **Vite + React 19 + TypeScript (strict)** | The browser app and the build. |
-| **Anthropic API (optional)** | Seer can write richer paragraph notes with your own key. The key stays in your browser. Without a key Seer writes rule based notes and everything still works. |
-| **localStorage** | Saves your runs in the crew app. No account and no backend. |
+| **OpenAI API (optional)** | Seer writes a plain summary and answers free questions. The call goes through `api/seer.ts` so the key lives only in a server environment variable. It is never in the browser or in GitHub. Without a key Seer uses rule based notes and everything still works. Set `OPENAI_API_KEY` and optionally `OPENAI_MODEL`. |
+| **localStorage** | Saves your runs in the crew app. No account. Sign out clears it. |
 | **Static hosting** | Deploy `dist/` to Vercel, Netlify, Amplify or GitHub Pages. |
 | **oxlint** | Fast linting (`npm run lint`). |
 | **Kiro MCP config** | `.kiro/settings/mcp.json` and the `cobol-resurrection` power wire Kiro to the COBOL port workflow. |
@@ -228,20 +234,32 @@ npm run build    # type check and static site in dist/
 
 Use Chrome or Edge to open `http://localhost:5173`. Open `#/app` for the crew app.
 
+## Turn on Seer AI (optional)
+
+```bash
+cp .env.example .env     # then put your key in .env
+```
+
+- Name it `OPENAI_API_KEY`. Never use a `VITE_` prefix. A `VITE_` name is shipped to every visitor.
+- `.env` is in `.gitignore`. Do not commit it.
+- On Vercel add the same variable in Project Settings > Environment Variables and redeploy.
+- The function only answers requests from its own site, limits input size and limits calls per visitor per hour (`SEER_MAX_PER_HOUR`).
+
 ## Deploy
 
 ```bash
 npx vercel --prod
 ```
 
-`dist/` is a static site. It also works on Netlify, Amplify and GitHub Pages. No server and no environment variables are needed.
+The site is static plus one function in `api/`. Vercel runs both. Without `OPENAI_API_KEY` everything works and Seer stays rule based.
 
 ## Project layout
 
 ```
 src/engine/       parser, interpreter, generator, runtime, equivalence, agent plan, samples, tests
 src/components/   landing page, hero title, workspace, cursors, control bar, tour, sound, Seer AI
-src/app/          crew app: chat feed, roster, avatars, computer panel, saved runs
+src/app/          crew app: chat feed, Chief, roster, avatars, computer panel, saved runs
+api/              seer.ts serverless function for the optional OpenAI call
 .kiro/            steering, specs, hooks, custom agents, MCP config, power
 docs/             Kiro write up, submission kit, Crew bonus plan
 ```
@@ -260,7 +278,7 @@ docs/             Kiro write up, submission kit, Crew bonus plan
 - `OCCURS` tables (spec task 9)
 - `COPY` books and file `READ` / `WRITE`
 - Export a ready to run npm package with the proof included
-- Bring your own model for every agent, not only Seer
+- AI help for every agent, not only Seer
 
 ## License
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Logo } from '../components/Landing'
+import { askAI } from '../components/seer'
 import { compile, Highlight, Stage } from '../components/Workspace'
 import { golden, verify, type Verdict } from '../engine/equivalence'
 import { interpret, type Inputs } from '../engine/interpreter'
@@ -73,6 +74,7 @@ export function CrewApp() {
   const fileRef = useRef<HTMLInputElement>(null)
   const feedRef = useRef<HTMLDivElement>(null)
   const [thinking, setThinking] = useState(false)
+  const [seerBusy, setSeerBusy] = useState(false)
   const timers = useRef<number[]>([])
   const later = useCallback((fn: () => void, ms: number) => {
     timers.current.push(window.setTimeout(fn, ms))
@@ -125,6 +127,12 @@ export function CrewApp() {
         later(() => {
           push({ kind: 'bot', bot: 'chief', text: 'Work is handed out. Message any of us if you need something specific.', card: 'assign', assign: assignments(brief) })
           later(() => start(p), 700)
+          // Seer adds a plain summary when AI is switched on. If not, the crew goes on without it.
+          setSeerBusy(true)
+          void askAI(p.source).then((t) => {
+            setSeerBusy(false)
+            if (t) push({ kind: 'bot', bot: 'seer', text: t })
+          })
         }, 900)
       }, 900)
     },
@@ -171,7 +179,16 @@ export function CrewApp() {
     }
     const bot = who
     const reply = answer(bot, body, { file: program?.file, built: built?.ok ? built.c : null, verdict, running })
-    later(() => push({ kind: 'bot', bot, text: reply, private: target !== 'crew' }), 500)
+    const priv = target !== 'crew'
+    if (bot === 'seer' && program) {
+      setSeerBusy(true)
+      void askAI(program.source, body).then((t) => {
+        setSeerBusy(false)
+        push({ kind: 'bot', bot, text: t ?? reply, private: priv })
+      })
+      return
+    }
+    later(() => push({ kind: 'bot', bot, text: reply, private: priv }), 500)
   }
 
   // Esc leaves full screen
@@ -190,6 +207,7 @@ export function CrewApp() {
 
   /* moods and previews for the roster */
   const moodOf = (bot: BotId): Mood => {
+    if (bot === 'seer' && seerBusy) return 'thinking'
     if (bot === 'chief') return thinking ? 'thinking' : verdict ? 'done' : running ? 'working' : 'idle'
     if (!plan) return 'idle'
     if (verdict) return 'done'
